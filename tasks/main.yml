@@ -1,3 +1,7 @@
 ---
 # tasks file for sa-git
-  - include: tasks_git.yml
+
+  - name: Git | Load platform tasks
+    ansible.builtin.include_tasks: tasks_git.yml
+    tags:
+      - git
