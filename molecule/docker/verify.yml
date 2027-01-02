@@ -1,0 +1,67 @@
+---
+# Verify playbook for the docker scenario (what CI runs).
+# git is pure userspace — the GOLD commit round-trip runs in containers too
+# (same shape as the default scenario).
+- name: Verify git installation (docker)
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    git_acc_dir: /tmp/molecule-git-acc
+  tasks:
+    - name: Verify | Display role under test
+      ansible.builtin.debug:
+        var: role_under_test
+
+    - name: Verify | Collect package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Verify | Assert git package present
+      ansible.builtin.assert:
+        that:
+          - "'git' in ansible_facts.packages"
+        fail_msg: "git package is not installed"
+        success_msg: "git package is installed"
+
+    - name: Verify | Report git version
+      ansible.builtin.command: git --version
+      changed_when: false
+      register: git_version_out
+
+    - name: Verify | Show git version
+      ansible.builtin.debug:
+        msg: "git reports {{ git_version_out.stdout | trim }} (package {{ ansible_facts.packages['git'][0].version | default('n/a') }})"
+
+    - name: Verify | GOLD | Init the scratch repo
+      ansible.builtin.shell: |
+        rm -rf {{ git_acc_dir }}
+        git init {{ git_acc_dir }}
+        git -C {{ git_acc_dir }} config user.email molecule@example.com
+        git -C {{ git_acc_dir }} config user.name molecule
+        echo "molecule acceptance" > {{ git_acc_dir }}/acc.txt
+        git -C {{ git_acc_dir }} add acc.txt
+        git -C {{ git_acc_dir }} commit -m "molecule acceptance commit"
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Verify | GOLD | Assert the commit exists
+      ansible.builtin.command: git -C {{ git_acc_dir }} log --oneline
+      changed_when: false
+      register: git_log
+
+    - name: Verify | GOLD | Assert commit round-trip
+      ansible.builtin.assert:
+        that:
+          - git_log.rc == 0
+          - git_log.stdout | trim | length > 0
+          - "'molecule acceptance commit' in git_log.stdout"
+        fail_msg: "git failed the init/add/commit round-trip"
+        success_msg: "git works end-to-end (scratch repo: {{ git_log.stdout | trim }})"
+
+    - name: Verify | GOLD | Clean up the scratch repo
+      ansible.builtin.file:
+        path: "{{ git_acc_dir }}"
+        state: absent
+      changed_when: true

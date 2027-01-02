@@ -1,18 +1,34 @@
 ---
-  - name: GIT | Install modern git ppa repo
-    apt_repository: repo='ppa:git-core/ppa'
-    retries: 3
-    register: result
-    until: result is not failed
-    become: yes
+# Installs git from the distro repositories on every supported family.
+#
+# FIX vs legacy: the legacy role enabled the `ppa:git-core/ppa` apt repo —
+# a relic from the era when distro git was outdated. Distro git is current
+# everywhere now, so the PPA (and its GPG key management) is dropped; the
+# role installs plain distro packages on every family.
+
+  - name: Git | Install package (Debian/Ubuntu)
+    ansible.builtin.apt:
+      name: git
+      state: present
+    become: true
+    when: ansible_os_family == 'Debian'
     tags:
       - git
 
-  - name: GIT | Install package
-    apt: pkg="git" state="present"
-    retries: 3
-    register: result
-    until: result is not failed
-    become: yes
+  - name: Git | Install package (EL9, BaseOS/AppStream)
+    ansible.builtin.package:
+      name: git
+      state: present
+    become: true
+    when: ansible_os_family == 'RedHat'
+    tags:
+      - git
+
+  - name: Git | Install package (Alpine, main repo)
+    community.general.apk:
+      name: git
+      state: present
+    become: true
+    when: ansible_os_family == 'Alpine'
     tags:
       - git
